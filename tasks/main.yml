@@ -1,3 +1,3 @@
 ---
-# tasks file for sa-secure-auditd
-  - include: tasks_auditd.yml
+- name: Include auditd tasks from tasks_auditd.yml
+  ansible.builtin.include_tasks: "tasks_auditd.yml"

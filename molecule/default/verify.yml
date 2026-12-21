@@ -1,0 +1,76 @@
+---
+# Verify playbook for the auditd role. Runs as part of `molecule test`
+# after converge + idempotence.
+- name: Verify role under test
+  hosts: all
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Verify | Display role under test
+      ansible.builtin.debug:
+        var: role_under_test
+
+    - name: Verify | Auditd package is installed
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Verify | Assert auditd package present
+      ansible.builtin.assert:
+        that:
+          - "'auditd' in ansible_facts.packages"
+        fail_msg: "auditd package is not installed"
+        success_msg: "auditd package is installed"
+
+    # service asserts are systemd-dependent — docker scenario verify.yml
+    # checks package + config only.
+    - name: Verify | Collect service facts
+      ansible.builtin.service_facts:
+
+    - name: Verify | Assert auditd service is enabled and running
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['auditd.service'] is defined
+          - ansible_facts.services['auditd.service'].status == 'enabled'
+          - ansible_facts.services['auditd.service'].state == 'running'
+        fail_msg: "auditd service is not enabled/running: {{ ansible_facts.services['auditd.service'] | default('service not found') }}"
+        success_msg: "auditd service is enabled and running"
+
+    - name: Verify | Stat auditd configuration file
+      ansible.builtin.stat:
+        path: /etc/audit/auditd.conf
+      register: auditd_conf
+
+    - name: Verify | Assert auditd configuration file exists
+      ansible.builtin.assert:
+        that:
+          - auditd_conf.stat.exists
+        fail_msg: "/etc/audit/auditd.conf is missing"
+        success_msg: "/etc/audit/auditd.conf exists"
+
+    # NOTE: verify.yml does not see role defaults — the expected log_group
+    # below mirrors defaults/main.yml auditd_log_group; update both together.
+    - name: Verify | Check managed log_group line in auditd.conf
+      ansible.builtin.command: /usr/bin/grep -q '^log_group = root' /etc/audit/auditd.conf
+      changed_when: false
+      register: auditd_log_group
+
+    - name: Verify | Assert managed log_group line present
+      ansible.builtin.assert:
+        that:
+          - auditd_log_group.rc == 0
+        fail_msg: "managed log_group = root line missing from /etc/audit/auditd.conf"
+        success_msg: "managed log_group = root line present"
+
+    - name: Verify | Report installed audit userspace version
+      ansible.builtin.command: /sbin/auditctl -v
+      register: auditctl_version
+      changed_when: false
+      failed_when: false
+
+    - name: Verify | Show audit userspace version
+      ansible.builtin.debug:
+        msg: "{{ auditctl_version.stderr | default(auditctl_version.stdout) }}"
+
+    # NOTE: run privileged checks with become (already set on this play)
+    # and use absolute binary paths (/usr/sbin/...) — the vagrant user's
+    # PATH does not include sbin directories.
