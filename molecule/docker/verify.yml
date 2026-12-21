@@ -1,0 +1,53 @@
+---
+# Verify playbook for the docker scenario (what CI runs).
+# No systemd-dependent checks — containers may lack systemd as PID 1;
+# service assertions live in the default (libvirt) scenario's verify.yml.
+- name: Verify role under test (docker)
+  hosts: all
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Verify | Display role under test
+      ansible.builtin.debug:
+        var: role_under_test
+
+    - name: Verify | Auditd package is installed
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Verify | Assert auditd package present
+      ansible.builtin.assert:
+        that:
+          - "'auditd' in ansible_facts.packages"
+        fail_msg: "auditd package is not installed"
+        success_msg: "auditd package is installed"
+
+    - name: Verify | Stat auditd configuration file
+      ansible.builtin.stat:
+        path: /etc/audit/auditd.conf
+      register: auditd_conf
+
+    - name: Verify | Assert auditd configuration file exists
+      ansible.builtin.assert:
+        that:
+          - auditd_conf.stat.exists
+        fail_msg: "/etc/audit/auditd.conf is missing"
+        success_msg: "/etc/audit/auditd.conf exists"
+
+    # NOTE: verify.yml does not see role defaults — the expected log_group
+    # below mirrors defaults/main.yml auditd_log_group; update both together.
+    - name: Verify | Check managed log_group line in auditd.conf
+      ansible.builtin.command: /usr/bin/grep -q '^log_group = root' /etc/audit/auditd.conf
+      changed_when: false
+      register: auditd_log_group
+
+    - name: Verify | Assert managed log_group line present
+      ansible.builtin.assert:
+        that:
+          - auditd_log_group.rc == 0
+        fail_msg: "managed log_group = root line missing from /etc/audit/auditd.conf"
+        success_msg: "managed log_group = root line present"
+
+    # NOTE: run privileged checks with become (already set on this play)
+    # and use absolute binary paths (/usr/sbin/...) — the container
+    # user's PATH may not include sbin directories.

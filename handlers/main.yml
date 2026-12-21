@@ -1,2 +1,14 @@
 ---
-# handlers file for sa-secure-auditd
+- name: AuditD | Restart auditd
+  ansible.builtin.service:
+    name: auditd
+    state: restarted
+    enabled: true
+  # sa-nginx pattern: docker containers lack systemd as PID 1 — skip
+  # service ops there. `not docker_test | default(false)` instead of
+  # `is not defined`: docker_test can persist as a fact and would then
+  # skip restarts outside docker too.
+  when: not docker_test | default(false)
+  become: true
+  tags:
+    - auditd
