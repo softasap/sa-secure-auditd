@@ -1,6 +1,6 @@
 sa-secure-auditd
 ================
-[![Build Status](https://travis-ci.org/softasap/sa-secure-auditd.svg?branch=master)](https://travis-ci.org/softasap/sa-secure-auditd)
+[![Build Status](https://github.com/softasap/sa-secure-auditd/workflows/CI/badge.svg?event=push)](https://github.com/softasap/sa-secure-auditd/actions?query=workflow%3ACI)
 
 
 Example of use: check box-example
